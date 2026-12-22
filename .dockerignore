@@ -5,4 +5,8 @@ dist
 tests
 docs
 *.md
-scripts
+
+# scripts/test is the CI entry point and is not needed to build the site, but
+# scripts/generate-og-image.ts is: `npm run build` runs `generate:og` first, so
+# excluding the whole directory would break the image build.
+scripts/test
