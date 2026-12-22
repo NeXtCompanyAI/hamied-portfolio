@@ -13,6 +13,10 @@ jobs:
 
       # Toolchain setup for the project's stack goes here when the runner's defaults are not enough
       # (for example actions/setup-node, actions/setup-java, actions/setup-go).
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Tests
         run: |
