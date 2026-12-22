@@ -31,28 +31,24 @@ class StubXMLHttpRequest {
   }
 }
 
-let errorSpy: ReturnType<typeof vi.spyOn>;
-let fetchMock: ReturnType<typeof vi.fn>;
-
 beforeEach(() => {
   xhrCalls.length = 0;
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  document.documentElement.removeAttribute('data-theme');
   installMatchMedia(false);
-
-  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  fetchMock = vi.fn(() => Promise.reject(new Error('network access is disabled in tests')));
-  vi.stubGlobal('fetch', fetchMock);
-  vi.stubGlobal('XMLHttpRequest', StubXMLHttpRequest);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  errorSpy.mockRestore();
 });
 
 describe('runtime behaviour', () => {
   it('renders and interacts without console errors or network requests', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchMock = vi.fn(() => Promise.reject(new Error('network access is disabled in tests')));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('XMLHttpRequest', StubXMLHttpRequest);
+
     const user = userEvent.setup();
     const { container } = render(<App resume={resume} />);
 

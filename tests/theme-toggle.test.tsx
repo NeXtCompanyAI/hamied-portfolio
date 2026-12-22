@@ -12,7 +12,7 @@ function currentTheme(): string | undefined {
 
 beforeEach(() => {
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  document.documentElement.removeAttribute('data-theme');
   installMatchMedia(false);
 });
 
