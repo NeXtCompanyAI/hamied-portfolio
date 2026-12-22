@@ -1,0 +1,60 @@
+/*
+ * Design tokens.
+ *
+ * Colour tokens are declared once per theme as 6-digit hex literals, one per
+ * line, so their WCAG contrast can be computed straight from this file. Do not
+ * write a colour token as rgb(), hsl(), a var() alias or a named colour.
+ *
+ * `--color-border` is a decorative hairline and carries no contrast
+ * requirement. Anything that identifies a control uses `--color-border-strong`.
+ */
+
+:root {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+  --font-size-3xl: 2.25rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+  --space-9: 4rem;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.75rem;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-surface: #f5f7fa;
+  --color-text: #14181f;
+  --color-text-muted: #4a5568;
+  --color-accent: #1d4ed8;
+  --color-accent-contrast: #ffffff;
+  --color-border: #d5dbe3;
+  --color-border-strong: #767f8c;
+  --color-focus: #1d4ed8;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0b0f14;
+  --color-surface: #141b24;
+  --color-text: #e6edf3;
+  --color-text-muted: #9aa7b4;
+  --color-accent: #7cb7ff;
+  --color-accent-contrast: #0b0f14;
+  --color-border: #2a3542;
+  --color-border-strong: #5b6b7d;
+  --color-focus: #7cb7ff;
+}
