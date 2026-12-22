@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# The single test entry point for the project: installs dependencies, generates
+# the build-time assets, lints, type-checks, runs every unit test and builds the
+# production bundle. Exits non-zero as soon as any step fails.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# Install exactly the dependency tree pinned by package-lock.json. If the lockfile
+# is not on disk yet (a fresh clone before the first install), derive it from
+# package.json first so the install stays reproducible.
+if [ ! -f package-lock.json ]; then
+  npm install --package-lock-only --no-audit --no-fund
+fi
+
+npm ci --no-audit --no-fund
+
+# public/og-image.png is generated at build time and is not committed, so it has
+# to exist before the tests read it.
+npm run generate:og
+
+npm run lint
+npm run typecheck
+npm run test:unit
+npm run build
