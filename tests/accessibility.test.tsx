@@ -4,6 +4,23 @@ import { App } from '../src/App';
 import { resume } from '../src/data/resume';
 import { requireElement } from './helpers/dom';
 
+/**
+ * Every rendered <img> must carry non-empty alt text.
+ *
+ * Extracted so the rule can be exercised against a deliberately broken image
+ * (see "fails the alt check when an image has no alt text" below). The shipped
+ * placeholder profile has no photo, so without that guard the assertion would
+ * pass over an empty list of images and prove nothing.
+ */
+function assertEveryImageHasAlt(container: HTMLElement): void {
+  for (const image of container.querySelectorAll('img')) {
+    const src = image.getAttribute('src') ?? '(no src)';
+    const alt = image.getAttribute('alt');
+    expect(alt, `image "${src}" is missing an alt attribute`).not.toBeNull();
+    expect(alt?.trim(), `image "${src}" has empty alt text`).not.toBe('');
+  }
+}
+
 describe('accessibility', () => {
   it('has exactly one h1', () => {
     const { container } = render(<App resume={resume} />);
@@ -42,11 +59,27 @@ describe('accessibility', () => {
     }
   });
 
-  it('gives every image an alt attribute', () => {
-    const { container } = render(<App resume={resume} />);
-    for (const image of container.querySelectorAll('img')) {
-      expect(image.hasAttribute('alt')).toBe(true);
-    }
+  it('gives every rendered image a non-empty alt attribute', () => {
+    const withPhoto = {
+      ...resume,
+      profile: {
+        ...resume.profile,
+        photo: { src: '/photo.jpg', alt: 'Portrait of the portfolio owner' },
+      },
+    };
+    const { container } = render(<App resume={withPhoto} />);
+
+    expect(container.querySelectorAll('img').length).toBeGreaterThan(0);
+    assertEveryImageHasAlt(container);
+  });
+
+  it('fails the alt check when an image has no alt text', () => {
+    const container = document.createElement('div');
+    const image = document.createElement('img');
+    image.setAttribute('src', '/missing-alt.png');
+    container.append(image);
+
+    expect(() => assertEveryImageHasAlt(container)).toThrow();
   });
 
   it('uses only real links and buttons as interactive elements', () => {

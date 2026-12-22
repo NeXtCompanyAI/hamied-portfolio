@@ -111,14 +111,14 @@ export function useTheme(): ThemeController {
     setHasStoredPreference(true);
   }, []);
 
+  // The next theme is derived from the rendered state, so the localStorage write
+  // stays outside the state updater: updaters must be pure and may run twice.
   const toggleTheme = useCallback((): void => {
-    setThemeState((previous) => {
-      const next: ThemeName = previous === 'dark' ? 'light' : 'dark';
-      writeStoredTheme(next);
-      return next;
-    });
+    const next: ThemeName = theme === 'dark' ? 'light' : 'dark';
+    setThemeState(next);
+    writeStoredTheme(next);
     setHasStoredPreference(true);
-  }, []);
+  }, [theme]);
 
   return { theme, hasStoredPreference, toggleTheme, setTheme };
 }

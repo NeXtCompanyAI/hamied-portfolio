@@ -1,11 +1,5 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
-import { ensureOgImage } from './scripts/generate-og-image';
-
-// The social preview image is a generated placeholder asset. Making sure it is on
-// disk here covers every entry point that reads `public/`: the dev server, the
-// production build and the test run (Vitest loads this same config).
-ensureOgImage();
 
 export default defineConfig({
   plugins: [react()],
