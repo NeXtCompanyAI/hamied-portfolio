@@ -50,7 +50,6 @@ npm run build
 ## Build and run the container
 
 ```bash
-npm run build
 docker build -t hamied-portfolio:local .
 docker run --rm -p 8080:8080 hamied-portfolio:local
 ```
