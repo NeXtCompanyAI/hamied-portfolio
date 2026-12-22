@@ -59,29 +59,31 @@ function parseTheme(theme: Theme): Map<string, string> {
   return tokens;
 }
 
-describe.each(THEMES)('colour tokens (%s theme)', (theme) => {
-  const tokens = parseTheme(theme);
+for (const theme of THEMES) {
+  describe(`colour tokens (${theme} theme)`, () => {
+    const tokens = parseTheme(theme);
 
-  it('declares every required colour token as a #rrggbb literal', () => {
-    for (const name of REQUIRED_TOKENS) {
-      const value = tokens.get(name);
-      expect(value, `${name} is missing from the ${theme} theme`).toBeDefined();
-      expect(value, `${name} must be a #rrggbb literal`).toMatch(/^#[0-9a-fA-F]{6}$/);
-    }
-  });
-
-  it('meets the WCAG 2.1 AA contrast minimum for every required pair', () => {
-    for (const pair of REQUIRED_PAIRS) {
-      const foreground = tokens.get(pair.foreground);
-      const background = tokens.get(pair.background);
-      if (foreground === undefined || background === undefined) {
-        throw new Error(`Missing token for pair ${pair.foreground} on ${pair.background}`);
+    it('declares every required colour token as a #rrggbb literal', () => {
+      for (const name of REQUIRED_TOKENS) {
+        const value = tokens.get(name);
+        expect(value, `${name} is missing from the ${theme} theme`).toBeDefined();
+        expect(value, `${name} must be a #rrggbb literal`).toMatch(/^#[0-9a-fA-F]{6}$/);
       }
-      const ratio = contrastRatio(foreground, background);
-      expect(
-        ratio,
-        `${pair.foreground} (${foreground}) on ${pair.background} (${background}) in the ${theme} theme`,
-      ).toBeGreaterThanOrEqual(pair.minimum);
-    }
+    });
+
+    it('meets the WCAG 2.1 AA contrast minimum for every required pair', () => {
+      for (const pair of REQUIRED_PAIRS) {
+        const foreground = tokens.get(pair.foreground);
+        const background = tokens.get(pair.background);
+        if (foreground === undefined || background === undefined) {
+          throw new Error(`Missing token for pair ${pair.foreground} on ${pair.background}`);
+        }
+        const ratio = contrastRatio(foreground, background);
+        expect(
+          ratio,
+          `${pair.foreground} (${foreground}) on ${pair.background} (${background}) in the ${theme} theme`,
+        ).toBeGreaterThanOrEqual(pair.minimum);
+      }
+    });
   });
-});
+}
