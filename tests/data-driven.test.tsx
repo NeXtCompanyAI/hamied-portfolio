@@ -79,9 +79,11 @@ describe('data-driven rendering', () => {
     expect(after.projects).toBe(before.projects - 1);
     expect(after.skills).toBe(before.skills - 1);
 
+    // The removed role title also appears in the hero headline, so the check is
+    // scoped to the section that rendered it.
+    expect(requireById(container, 'experience').textContent).not.toContain(removedRole);
     expect(container.textContent).not.toContain(removedCompany);
     expect(container.textContent).not.toContain(removedProject);
     expect(container.textContent).not.toContain(removedCategory);
-    expect(container.textContent).not.toContain(removedRole);
   });
 });
