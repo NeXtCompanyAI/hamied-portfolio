@@ -15,6 +15,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # The npm cache is cached explicitly rather than through setup-node's `cache: npm`
+      # input, which requires a committed lockfile. Keying on package.json keeps repeated
+      # runs fast while the dependency set is unchanged.
+      - name: Cache the npm cache directory
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      # The same gate CI runs. It runs unconditionally and before any image step,
+      # so a failing test stops the release before anything is built or pushed.
+      - name: Tests
+        run: bash scripts/test
+
       - name: No container image to publish
         if: hashFiles('Dockerfile') == ''
         run: echo "This product does not ship as a container image, so the release is the deliverable."
