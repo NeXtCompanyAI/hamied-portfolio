@@ -1,0 +1,6 @@
+node_modules/
+dist/
+coverage/
+
+# Generated at build time by scripts/generate-og-image.ts — not committed.
+public/og-image.png
