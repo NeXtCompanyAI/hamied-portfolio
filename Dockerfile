@@ -5,8 +5,14 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 # Dependencies first, so the npm layer is reused while only the source changes.
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# No lockfile is committed yet, so the install is driven by package.json; once a
+# lockfile is present the same step switches to `npm ci` for a reproducible tree.
+COPY package*.json ./
+RUN if [ -f package-lock.json ]; then \
+      npm ci --no-audit --no-fund; \
+    else \
+      npm install --no-audit --no-fund; \
+    fi
 
 COPY . .
 RUN npm run build
