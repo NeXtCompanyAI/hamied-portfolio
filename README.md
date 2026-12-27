@@ -34,8 +34,9 @@ bash scripts/test
 ```
 
 This is the single gate: it installs dependencies, generates the build-time assets, runs ESLint,
-type-checks with `tsc --noEmit`, runs every unit test under `tests/` with Vitest, and builds the
-production bundle. It exits non-zero as soon as any step fails.
+type-checks with `tsc --noEmit`, runs every unit test under `tests/` with Vitest, builds the
+production bundle and verifies the social preview image in that bundle. It exits non-zero as soon
+as any step fails.
 
 The individual steps are also available on their own:
 
@@ -45,6 +46,7 @@ npm run lint
 npm run typecheck
 npm run test:unit
 npm run build
+npm run verify:og
 ```
 
 ## Build and run the container
@@ -66,8 +68,18 @@ committed**. `scripts/generate-og-image.ts` writes it, and `npm run generate:og`
 before `npm run dev`, `npm run build` and the tests, so the file always exists when it is needed. It
 is listed in `.gitignore`, which keeps the working tree clean after a build.
 
+The generator is self-healing. It writes a fresh image when `public/og-image.png` is missing **or**
+is not a complete 1200×630 PNG — wrong signature, wrong width or height, truncated or byte-damaged,
+which is what a PNG written through a text path looks like — and keeps a valid file untouched. So a
+corrupt image can never survive a build, while real artwork dropped in at that path does: a valid
+PNG is never overwritten.
+
+`npm run verify:og` checks the built `dist/og-image.png` and exits non-zero when it is missing or is
+not a complete 1200×630 PNG. `bash scripts/test` runs it after the build, so a broken social preview
+fails the gate instead of being published.
+
 When you have a real social image, replace the generated one: commit your own `public/og-image.png`
-(remove it from `.gitignore`) — the generator never overwrites a file that already exists.
+(remove it from `.gitignore`) — a valid PNG is kept as it is by every build.
 
 ## Updating the content
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # The single test entry point for the project: installs dependencies, generates
-# the build-time assets, lints, type-checks, runs every unit test and builds the
-# production bundle. Exits non-zero as soon as any step fails.
+# the build-time assets, lints, type-checks, runs every unit test, builds the
+# production bundle and verifies the built social preview image. Exits non-zero
+# as soon as any step fails.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -23,3 +24,9 @@ npm run lint
 npm run typecheck
 npm run test:unit
 npm run build
+
+# dist/ is what ships. The build copies public/og-image.png into it, so the gate
+# ends by checking that the image that was actually built is a complete 1200x630
+# PNG: a missing, truncated or wrongly sized file fails the run here instead of
+# being published.
+npm run verify:og
