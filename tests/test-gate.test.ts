@@ -16,6 +16,11 @@ describe('the standard test command', () => {
     expect(script).toContain('npm run build');
   });
 
+  it('verifies the built social preview image after the build', () => {
+    expect(script).toContain('npm run verify:og');
+    expect(script.indexOf('npm run verify:og')).toBeGreaterThan(script.indexOf('npm run build'));
+  });
+
   it('stops at the first failing step', () => {
     expect(script).toContain('set -euo pipefail');
   });

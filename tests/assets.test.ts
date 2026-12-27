@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { checkOgImageFile } from '../scripts/generate-og-image';
 
 const publicDir = resolve(process.cwd(), 'public');
 
@@ -19,11 +20,15 @@ describe('shipped assets', () => {
   // public/og-image.png is generated at build time by scripts/generate-og-image.ts
   // and is not committed, so this asserts the generated file is a real PNG.
   it('ships a 1200x630 PNG social preview image', () => {
-    const bytes = readFileSync(resolve(publicDir, 'og-image.png'));
+    const path = resolve(publicDir, 'og-image.png');
+    const bytes = readFileSync(path);
 
     expect([...bytes.subarray(0, 8)]).toEqual(PNG_SIGNATURE);
     expect(bytes.readUInt32BE(16)).toBe(1200);
     expect(bytes.readUInt32BE(20)).toBe(630);
+    // Complete, not truncated and not byte-damaged: the generator's own validator
+    // has to accept the file that is shipped.
+    expect(checkOgImageFile(path)).toEqual({ ok: true, reason: '' });
   });
 
   it('ships an SVG favicon', () => {

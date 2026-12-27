@@ -9,6 +9,7 @@
   },
   "scripts": {
     "generate:og": "node --experimental-strip-types scripts/generate-og-image.ts",
+    "verify:og": "node --experimental-strip-types scripts/generate-og-image.ts --verify dist/og-image.png",
     "predev": "npm run generate:og",
     "dev": "vite",
     "prebuild": "npm run generate:og",
