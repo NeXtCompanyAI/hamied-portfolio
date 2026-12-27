@@ -69,6 +69,10 @@ placeholder profile, marked as such by `meta.contentStatus: "placeholder"` in `s
   one-off bootstrap writer that is committed so the placeholder is reproducible. It is never run by
   `scripts/test`, `npm run build` or CI, and it is deleted in the same change that replaces the
   placeholder PDF with the real resume.
+- **The PDF currently committed on `main` is not that file.** It is a hand-written one-page PDF whose
+  text does not follow the §4.7 grammar, so `npm run check:resume` cannot pass against it. It must be
+  regenerated with `scripts/generate-placeholder-resume-pdf.ts` and the result committed before the
+  drift gate can be green (§4.7, §4.10, §9).
 
 ---
 
@@ -86,7 +90,7 @@ placeholder profile, marked as such by `meta.contentStatus: "placeholder"` in `s
 | Unit / acceptance tests | **Vitest 2** + **@testing-library/react** + **@testing-library/user-event** + **@testing-library/jest-dom** + **jsdom** | Tests render the real components against the real data file in jsdom: no browser, no network, no external services, fast in CI. |
 | PDF text extraction (build time only) | **`pdfjs-dist@4.10.38`**, the `legacy/build/pdf.mjs` ESM build, as a **`devDependency`** | See §2.1.1. |
 | Container | **Multi-stage Dockerfile**: `node:22-alpine` build → `nginxinc/nginx-unprivileged:1.27-alpine` runtime | The build toolchain never reaches the shipped image. The runtime is a ~40 MB static file server running as a non-root user. |
-| CI/CD | The repository's existing `.github/workflows/ci.yml` and `cd.yml`, extended as described in §7.1 and §7.5 | The pipeline already runs `scripts/test` and checks the container; this design conforms to it and adds the two steps it is missing (Node setup with npm caching, and running the tests in the release job). |
+| CI/CD | The repository's existing `.github/workflows/ci.yml` and `cd.yml`, extended as described in §7.1 and §7.5 | The pipeline already runs `scripts/test`, builds the image and checks the container; this design conforms to it and adds the one step it is missing — the container CV check in `ci.yml` (§7.4). |
 
 Total direct dependencies: **2 runtime** (`react`, `react-dom`) and a small dev set (Vite, the React
 Vite plugin, TypeScript, ESLint + 3 plugins, Vitest, Testing Library, jsdom, and `pdfjs-dist`). No
@@ -451,7 +455,7 @@ export interface Resume {
 **One date representation, no drift.** Every date in the model is an ISO month (`YYYY-MM`) or
 `null` for "ongoing". There is **no** free-text `period` field anywhere: the human-readable
 "Mar 2021 — Present" string is always derived by `formatPeriod()` (§4.5). This removes the class of
-bug where `period` says "Mar 2021" while `start` says `2021-04`.
+bug where `period` says "Mar 2021" while `start` says "2021-04".
 
 **`ContactKind` is a closed union.** `src/types/resume.ts` also exports the per-kind metadata that
 makes the union exhaustive:
@@ -737,11 +741,41 @@ export const RESUME_MODULE_PATH = 'src/data/resume.ts';
 
 `tests/resume-drift.test.ts` asserts that `public/cv/hamied-cv.pdf` is the only PDF under `public/`
 and that `resume.profile.cv.href` resolves to it, so a second copy cannot be introduced by accident.
+It also compares the **bytes**: the file at `public/` + `resume.profile.cv.href` must be
+byte-identical to the bytes that were ingested, asserted with `Buffer.equals` inside the test suite
+(§7.2.1).
+
+**The PDF currently on `main` does not follow this grammar.** The committed
+`public/cv/hamied-cv.pdf` is a hand-written one-page PDF whose text is unlabelled prose — title-case
+`Profile` / `Experience` headings instead of the uppercase section headings, `Senior Frontend
+Engineer, Northwind Digital, London` on a single line instead of `ROLE:` / `COMPANY:` / `LOCATION:`
+fields, no `ABOUT`, `PROJECTS` or `CONTACT` section, two roles and three skill groups. The parser in
+§4.9 rejects it, so `npm run check:resume` fails against it. It **must be regenerated** with
+`scripts/generate-placeholder-resume-pdf.ts` (§4.10) and the regenerated file committed **before**
+`npm run check:resume` can pass:
+
+```bash
+npm run generate:resume-pdf -- --force   # replaces the hand-written PDF with the §4.7 grammar
+npm run build:resume                     # regenerates src/data/resume.ts from it
+npm run check:resume                     # now passes
+```
+
+That is step 2 of the implementation order in §9.
 
 **The text contract.** The PDF must be a **text-based** PDF (not a scan, not an image) whose
 extracted text follows the grammar below. The grammar is deliberately explicit: every field is
 labelled, so the parser never has to guess whether a line is a job title, a date or a bullet, and a
 missing field produces a precise error instead of a silently wrong page.
+
+> **The block below is an abbreviated example of the grammar, not the content of the shipped PDF.**
+> It shows **one** role, **one** skill group, **one** project, **one** education entry, **one**
+> certification, **two** `ABOUT` paragraphs and **four** contact links — just enough to show every
+> field key and every line rule. The PDF that ships in this repository must carry the **full**
+> placeholder profile described in §4.9 and §4.10: **3 roles, 4 skill groups, 3 projects, 1 education
+> entry, 3 certifications, 3 `ABOUT` paragraphs and 4 contact links** (email, phone, LinkedIn,
+> GitHub). Do not copy this abbreviated block into `scripts/generate-placeholder-resume-pdf.ts` and
+> drop the rest: `tests/resume-drift.test.ts` asserts those counts against the ingested model
+> (§7.2), so a PDF that silently loses entries fails the suite.
 
 ```
 PROFILE
@@ -1071,9 +1105,21 @@ containing the current placeholder profile. It is produced **once** by
 `scripts/generate-placeholder-resume-pdf.ts`:
 
 ```bash
-npm run generate:resume-pdf     # writes public/cv/hamied-cv.pdf
+npm run generate:resume-pdf             # writes public/cv/hamied-cv.pdf
+npm run generate:resume-pdf -- --force  # replaces an existing public/cv/hamied-cv.pdf
 ```
 
+- **It writes the full placeholder profile, not the abbreviated example in §4.7.** The content is
+  **3 roles, 4 skill groups, 3 projects, 1 education entry, 3 certifications, 3 `ABOUT` paragraphs
+  and 4 contact links** — the same content the current `src/data/resume.ts` holds — expressed in the
+  §4.7 grammar. The block in §4.7 is an abbreviated example of the grammar (one role, one skill
+  group, one project, one certification, two paragraphs); it is **not** the content to write.
+  `tests/resume-drift.test.ts` asserts the counts against the ingested model (§7.2), so a PDF that
+  drops entries fails the suite instead of quietly shrinking the page.
+- **It replaces the PDF currently committed on `main`.** That file is a hand-written one-page PDF
+  whose text does not follow the §4.7 grammar, so `npm run check:resume` cannot pass against it.
+  Running the script with `--force` (or deleting the file first) and committing the result is what
+  makes the drift gate green; it is step 2 of the implementation order in §9.
 - The script holds the placeholder profile as the text contract of §4.7 and writes it with
   `scripts/pdf-writer.ts`, a ~150-line, dependency-free PDF writer: one Helvetica Type 1 font, A4
   pages, 8 pt text with 10 pt leading, lines wrapped at 100 characters, a new page when the page is
@@ -1096,6 +1142,8 @@ npm run generate:resume-pdf     # writes public/cv/hamied-cv.pdf
 | It exists, is ≥ 1 KB, starts with `%PDF-` and ends with `%%EOF` | `tests/assets.test.ts` |
 | It is **text-based**: extraction yields at least 20 non-empty lines, and the text contains the profile name, the headline, all eight section headings and the contact email | `tests/resume-drift.test.ts` |
 | It is the **only** PDF under `public/`, and `resume.profile.cv.href` resolves to it | `tests/resume-drift.test.ts` |
+| The bytes at `public/` + `resume.profile.cv.href` are byte-identical (`Buffer.equals`) to the bytes that were ingested | `tests/resume-drift.test.ts` (§7.2.1) |
+| The ingested model carries the **full** placeholder profile: 3 roles, 4 skill groups, 3 projects, 1 education entry, 3 certifications, 3 `ABOUT` paragraphs and 4 contact links | `tests/resume-drift.test.ts` |
 | Ingesting it produces exactly the committed `src/data/resume.ts` | `tests/resume-drift.test.ts` |
 | Ingesting it twice produces the same model and the same module source | `tests/resume-ingest.test.ts` |
 | The model it produces passes `validateResume()` with zero issues | `tests/resume-ingest.test.ts` |
@@ -1482,20 +1530,56 @@ Vite, Vitest and `tsc` all accept the explicit extension, so the same import wor
 
 All tests live under `tests/` and are picked up by `vitest run`. `vite.config.ts` configures Vitest
 with `environment: 'jsdom'`, `setupFiles: ['tests/setup.ts']` and
-`include: ['tests/**/*.test.{ts,tsx}']`. `tests/setup.ts` imports `@testing-library/jest-dom/vitest`
-and registers `afterEach(cleanup)`.
+`include: ['tests/**/*.test.{ts,tsx}']`.
 
-**Test environments.** The default environment is `jsdom`. The three files that load `pdfjs-dist`
-declare `// @vitest-environment node` on their first line: PDF.js's legacy build targets Node and
-references canvas APIs that jsdom does not implement, and the ingestion pipeline is a Node program
-anyway. `tests/resume-acceptance.test.tsx` therefore renders the page with `renderToStaticMarkup`
-from `react-dom/server` and asserts on the resulting HTML through `tests/helpers/text.ts`
-(`htmlToText()` strips tags and decodes entities). That is why `useTheme` guards `document` (§6.1).
+**`tests/setup.ts` must guard its DOM-only imports.** `setupFiles` run for *every* test file,
+including the three that declare `// @vitest-environment node`, and `@testing-library/react` pulls
+in `@testing-library/dom`, whose `screen` module evaluates `document.body` at module scope. A plain
+top-level `import { cleanup } from '@testing-library/react'` therefore throws
+`ReferenceError: document is not defined` while the setup file is being loaded — before a single
+test in those files runs. The setup file imports the DOM helpers **only when a DOM exists**:
+
+```ts
+// tests/setup.ts
+import { afterEach } from 'vitest';
+
+// setupFiles run for every test file, including the `// @vitest-environment node` ones.
+// @testing-library/react pulls in @testing-library/dom, whose `screen` module evaluates
+// `document.body` at module scope, so importing it in a Node environment throws
+// "ReferenceError: document is not defined" before any test runs. Guard the import.
+if (typeof document !== 'undefined') {
+  await import('@testing-library/jest-dom/vitest');
+  const { cleanup } = await import('@testing-library/react');
+  afterEach(() => {
+    cleanup();
+  });
+}
+```
+
+The `await import(...)` calls are dynamic on purpose: a static `import` is hoisted and evaluated
+before the `if`, which is exactly the failure this guards against. Vitest awaits an async setup
+file, so the jest-dom matchers and the `afterEach(cleanup)` hook are registered before the first
+test in every jsdom file, and the Node files get neither — they need neither.
+
+The alternatives were considered and rejected: a second setup file selected per environment, or
+`test.environmentMatchGlobs: [['tests/resume-*.test.{ts,tsx}', 'node']]` in `vite.config.ts`. Both
+split the setup across two files and make the environment a config detail that a new test file can
+silently get wrong. With the guard, `// @vitest-environment node` on line 1 of a test file is the
+only thing that decides, and a file that forgets it still works.
+
+**Test environments.** The default environment is `jsdom`. The three files that load `pdfjs-dist` —
+`tests/resume-ingest.test.ts`, `tests/resume-drift.test.ts` and
+`tests/resume-acceptance.test.tsx` — declare `// @vitest-environment node` on their first line:
+PDF.js's legacy build targets Node and references canvas APIs that jsdom does not implement, and the
+ingestion pipeline is a Node program anyway. `tests/resume-acceptance.test.tsx` therefore renders
+the page with `renderToStaticMarkup` from `react-dom/server` and asserts on the resulting HTML
+through `tests/helpers/text.ts` (`htmlToText()` strips tags and decodes entities). That is why
+`useTheme` guards `document` (§6.1).
 
 | File | What it asserts | Issue |
 | --- | --- | --- |
 | `resume-ingest.test.ts` | **Parser unit tests.** `parseResumeLines()` turns a small in-memory PDF built with `scripts/pdf-writer.ts` into the exact expected `Resume` model. `parsePeriod()` maps `Mar 2021 - Present` → `['2021-03', null]`, `Jun 2018 - Feb 2021` → `['2018-06', '2021-02']`, `Sep 2012 - Jun 2015` → `['2012-09', '2015-06']`, and rejects `Spring 2021`. `slugify()` maps `Frameworks & Libraries` → `frameworks-libraries` and de-duplicates collisions with `-2`. Contact hrefs: `+44 20 7946 0958` → `tel:+442079460958`, `linkedin.com/in/hamied` → `https://www.linkedin.com/in/hamied`, `github.com/hamied` → `https://github.com/hamied`. Wrapped lines are rejoined. **Failure modes:** a PDF with no `EXPERIENCE` section, an experience entry with no `COMPANY`, a `CONTACT` section with no `EMAIL`, a file that is not a PDF, and a PDF with no text layer each throw `ResumeIngestError` whose `part` and message name the missing part. **Determinism:** ingesting the same bytes twice yields deep-equal models and identical module source, and the source contains no ISO timestamp. **Validation:** the model from the shipped PDF passes `validateResume()` with zero issues. | #16, #17 |
-| `resume-drift.test.ts` | **The drift gate as a test.** Reads `public/cv/hamied-cv.pdf`, ingests it, renders the module source and asserts it is **byte-identical** to the committed `src/data/resume.ts`; a hand edit or a PDF change without a regeneration fails here. Asserts the committed file starts with the generated-file header. Asserts the shipped PDF is **text-based**: extraction yields ≥ 20 non-empty lines containing the profile name, the headline, all eight section headings and the contact email. Asserts `public/cv/hamied-cv.pdf` is the **only** PDF under `public/` and that `resume.profile.cv.href` resolves to it — one copy, no drift. | #15, #16, #17 |
+| `resume-drift.test.ts` | **The drift gate as a test.** Reads `public/cv/hamied-cv.pdf`, ingests it, renders the module source and asserts it is **byte-identical** to the committed `src/data/resume.ts`; a hand edit or a PDF change without a regeneration fails here. Asserts the committed file starts with the generated-file header. **Asserts the downloadable CV is byte-identical to the ingested PDF** (issue #17, criterion 3): it reads the bytes that were ingested and the bytes at `public/` + `resume.profile.cv.href` and asserts `servedBytes.equals(ingestedBytes)` — an explicit `Buffer.equals` comparison of the two files, not a path-identity assertion (§7.2.1). Asserts the shipped PDF is **text-based**: extraction yields ≥ 20 non-empty lines containing the profile name, the headline, all eight section headings and the contact email. Asserts `public/cv/hamied-cv.pdf` is the **only** PDF under `public/` and that `resume.profile.cv.href` resolves to it — one copy, no drift. Asserts the ingested model carries the **full** placeholder profile — 3 roles, 4 skill groups, 3 projects, 1 education entry, 3 certifications, 3 `ABOUT` paragraphs and 4 contact links — so the abbreviated example in §4.7 cannot be shipped as the real content. | #15, #16, #17 |
 | `resume-acceptance.test.tsx` | **End to end.** Parses the committed PDF, generates the model, renders `<App resume={model} />` with `renderToStaticMarkup`, and asserts the rendered page contains the PDF's name, headline, every role and company, every skill group and its skills, every education qualification and institution, and the contact email. Also asserts the generated model deep-equals the committed `resume` export. | #17 |
 | `resume-data.test.ts` | `validateResume(resume)` returns no issues: every experience entry has role, company, a valid `start`/`end` and ≥1 achievement; every project has a title and description; contact includes a valid email whose scheme matches its `kind`; `meta.siteUrl` is an absolute https origin; no filler strings. Also asserts the section order constant matches the required order. | #1, #3 |
 | `sections.test.tsx` | Renders `<App resume={resume} />` and asserts all seven sections exist with their stable ids (`hero`, `about`, `experience`, `skills`, `projects`, `education`, `contact`), in document order, and that each renders content taken from `resume` (e.g. the first role's title and company appear). | #1, #3 |
@@ -1517,6 +1601,61 @@ the suite. `data-driven.test.tsx` is the one exception, and it starts from the r
 its modified copies from it. The parser tests build their input PDFs in memory with
 `scripts/pdf-writer.ts` — no binary fixture is committed, so a fixture can never go stale or be
 mistaken for the real resume.
+
+#### 7.2.1 The byte-identity test (issue #17, criterion 3)
+
+"the downloadable CV file is byte-identical to the ingested PDF" is asserted **in the test suite**,
+with an explicit byte comparison, in `tests/resume-drift.test.ts`:
+
+```ts
+// tests/resume-drift.test.ts — first line: // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { RESUME_PDF_PATH, ingestResumePdf } from '../scripts/build-resume.ts';
+
+describe('the downloadable CV is the ingested PDF', () => {
+  it('serves the very bytes that were ingested', async () => {
+    // The bytes the ingestion pipeline reads.
+    const ingestedBytes = readFileSync(resolve(process.cwd(), RESUME_PDF_PATH));
+
+    // The model built from those bytes, and the path the page links to.
+    const model = await ingestResumePdf(RESUME_PDF_PATH);
+    const servedPath = resolve(process.cwd(), 'public', `.${model.profile.cv.href}`);
+
+    // The bytes a visitor downloads: public/ + resume.profile.cv.href.
+    const servedBytes = readFileSync(servedPath);
+
+    // The path is the same file …
+    expect(servedPath).toBe(resolve(process.cwd(), RESUME_PDF_PATH));
+
+    // … and the bytes are identical. Buffer.equals compares the contents, so a
+    // re-encoded, truncated or replaced PDF fails here even when the path matches.
+    expect(servedBytes.equals(ingestedBytes)).toBe(true);
+    expect(servedBytes.byteLength).toBe(ingestedBytes.byteLength);
+  });
+});
+```
+
+Why this shape:
+
+- **`Buffer.equals`, not a path check.** `readFileSync` returns a `Buffer`, and
+  `servedBytes.equals(ingestedBytes)` compares the contents byte for byte. The path assertion above
+  it is a second, weaker check kept for its error message; on its own it would pass for a file that
+  was re-encoded or truncated in place.
+- **The served path is derived from the data, not hard-coded.** `public/` + `resume.profile.cv.href`
+  is what the `<a href>` in the hero and the contact section points at, so the test follows the link
+  the visitor actually clicks.
+- **The ingested bytes are the ones the pipeline read.** `RESUME_PDF_PATH` is the same constant
+  `ingestResumePdf()` reads, so the two sides of the comparison cannot be pointed at different
+  files.
+- **It runs in the Node environment** (`// @vitest-environment node`), like the other two files that
+  load `pdfjs-dist`, so `readFileSync` and `Buffer` are the real Node ones.
+
+The shell `cmp` steps in `scripts/test` (on `dist/cv/hamied-cv.pdf`, §7.1) and in `ci.yml` (on the
+copy the container serves, §7.4) check the same property one stage further down the pipeline. They
+are **additional** checks, not a substitute: the criterion is satisfied by the test above, which runs
+in `npm run test:unit` and therefore in `bash scripts/test` and in CI.
 
 ### 7.3 Container image
 
@@ -1634,7 +1773,9 @@ Two nginx rules this config obeys, and why:
 
 ### 7.4 How CI verifies the container
 
-`ci.yml` does this and needs no change beyond the Node setup step:
+`ci.yml` already sets up Node from `.nvmrc`, caches the npm cache directory, runs `bash scripts/test`,
+builds the image and waits for its `HEALTHCHECK`; those steps are unchanged. This design adds **one**
+step to the workflow — the container CV check at the end of this section — and changes nothing else:
 
 1. `docker build -t app:ci .` — fails the check if the production build, the resume ingestion or the
    image build breaks.
@@ -1646,11 +1787,13 @@ Two nginx rules this config obeys, and why:
 4. On failure it prints `docker logs app` and exits non-zero.
 
 Two further checks run against the running container, because both files are produced during the
-image build and the only way to know the image serves them is to ask it:
+image build and the only way to know the image serves them is to ask it. The first is already in
+`ci.yml`; the second is the one step this design adds:
 
-- **The social preview image** — `docker exec … wget -q -O - http://127.0.0.1:8080/og-image.png` is
-  written to a file and validated as a complete 1200×630 PNG (signature, IHDR size, IEND).
-- **The resume PDF** — `docker exec … wget -q -O - http://127.0.0.1:8080/cv/hamied-cv.pdf` is
+- **The social preview image** (already in `ci.yml`) — `docker exec … wget -q -O -
+  http://127.0.0.1:8080/og-image.png` is written to a file and validated as a complete 1200×630 PNG
+  (signature, IHDR size, IEND).
+- **The resume PDF** (new) — `docker exec … wget -q -O - http://127.0.0.1:8080/cv/hamied-cv.pdf` is
   compared with the repository's `public/cv/hamied-cv.pdf` using `cmp`. A non-zero exit fails the
   check, which proves the image serves the very PDF the content was built from (issue #15).
 
@@ -1848,7 +1991,7 @@ documents how to build, test and run the product.
 | The site renders the generated content; no resume prose is hand-written in any other file | `src/data/resume.ts` is the only module with resume prose; `src/data/site.ts` holds only site metadata and two UI labels (§4.6). |
 | Running the script twice on the same PDF produces byte-identical output | No timestamps, no random ids, fixed key order, a fixed serialiser (§4.8); asserted by `tests/resume-ingest.test.ts` (§7.2). |
 | If the PDF is missing, unreadable, or a required part cannot be extracted, the script exits non-zero with a message naming the missing part; it never silently falls back to stale data | The failure table in §4.9.1; the new source is built and validated in memory and written only on success, so a failure leaves the committed file untouched. |
-| The PDF served for download at `/cv/hamied-cv.pdf` is the same file that was ingested — one copy, no drift | The ingestion path *is* the served path: `public/cv/hamied-cv.pdf` is copied verbatim into `dist/` by Vite, and `profile.cv.href` is derived from the ingestion path (§4.7). `tests/resume-drift.test.ts` asserts it is the only PDF under `public/`; `scripts/test` `cmp`s `dist/cv/hamied-cv.pdf` against it after the build (§7.1). |
+| The PDF served for download at `/cv/hamied-cv.pdf` is the same file that was ingested — one copy, no drift | The ingestion path *is* the served path: `public/cv/hamied-cv.pdf` is copied verbatim into `dist/` by Vite, and `profile.cv.href` is derived from the ingestion path (§4.7). `tests/resume-drift.test.ts` asserts it is the only PDF under `public/` and compares the bytes at `public/` + `resume.profile.cv.href` with the ingested bytes using `Buffer.equals` (§7.2.1); `scripts/test` `cmp`s `dist/cv/hamied-cv.pdf` against it after the build (§7.1). |
 | Unit tests cover the parser: a fixture PDF produces the expected model; a PDF missing a required part produces a clear error | `tests/resume-ingest.test.ts` builds its fixture PDFs in memory with `scripts/pdf-writer.ts` and asserts both (§7.2). |
 | `bash scripts/test` passes | The gate in §7.1. |
 
@@ -1858,7 +2001,7 @@ documents how to build, test and run the product.
 | --- | --- |
 | A test parses the committed resume PDF, generates the model, renders `<App />` and asserts the rendered page contains the PDF's name, headline, every role and company, the skill groups, the education entries and the contact email | `tests/resume-acceptance.test.tsx` does exactly that in one test: ingest → model → `renderToStaticMarkup(<App resume={model} />)` → assert on the rendered text (§7.2). |
 | A test asserts the committed resume data equals the output of ingesting the committed PDF | `tests/resume-drift.test.ts` compares the rendered module source with the committed `src/data/resume.ts` byte for byte, and `tests/resume-acceptance.test.tsx` deep-equals the two models (§7.2). |
-| A test asserts the downloadable CV file is byte-identical to the ingested PDF | `tests/resume-drift.test.ts` asserts the ingestion path is the served path and that it is the only PDF under `public/`; `scripts/test` `cmp`s the built `dist/cv/hamied-cv.pdf` against it; `ci.yml` `cmp`s the copy the container serves against the repository file (§7.1, §7.2, §7.4). |
+| A test asserts the downloadable CV file is byte-identical to the ingested PDF | `tests/resume-drift.test.ts` reads the bytes that were ingested and the bytes at `public/` + `resume.profile.cv.href` and asserts `servedBytes.equals(ingestedBytes)` — an explicit `Buffer.equals` byte comparison inside the test suite, not only a path-identity assertion (§7.2.1). The shell `cmp` steps in `scripts/test` (on `dist/cv/hamied-cv.pdf`, §7.1) and in `ci.yml` (on the copy the container serves, §7.4) check the same property one stage further down the pipeline and are additional, not a substitute. |
 | A test asserts that ingesting a PDF missing a required part fails with a clear error | `tests/resume-ingest.test.ts` covers a missing section, a missing field, a missing email, a non-PDF file and a PDF with no text layer, asserting `ResumeIngestError.part` and the message (§7.2). |
 | All tests live under `tests/` and pass under `bash scripts/test` in CI | §7.1, §7.2. |
 
@@ -1886,8 +2029,10 @@ documents how to build, test and run the product.
    one:
    1. `scripts/pdf-writer.ts` — the deterministic PDF writer, plus its unit tests.
    2. `scripts/generate-placeholder-resume-pdf.ts` — write the placeholder PDF to
-      `public/cv/hamied-cv.pdf` and commit it (§4.10). From this point the PDF is the source of
-      truth.
+      `public/cv/hamied-cv.pdf` and commit it (§4.10). **This replaces the hand-written PDF that is
+      on `main` today**, whose text does not follow the §4.7 grammar: run
+      `npm run generate:resume-pdf -- --force` and commit the result. `npm run check:resume` cannot
+      pass until this has been done. From this point the PDF is the source of truth.
    3. `src/data/site.ts` — move the site metadata out of `src/data/resume.ts` (§4.6).
    4. `tsconfig.json` `allowImportingTsExtensions` and the explicit `.ts` specifiers in
       `src/data/validate.ts` and `src/data/site.ts` (§7.1).
@@ -1897,7 +2042,8 @@ documents how to build, test and run the product.
       `bash scripts/test` is green: every existing test must still pass against the generated file.
    8. `npm run check:resume` in `scripts/test`, before `npm run build`, plus the `cmp` of
       `dist/cv/hamied-cv.pdf` after the build (§7.1); `predev`/`prebuild` gain `build:resume`.
-   9. `tests/resume-ingest.test.ts`, `tests/resume-drift.test.ts`,
-      `tests/resume-acceptance.test.tsx`, and the new assertions in `tests/test-gate.test.ts`
-      (§7.2).
+   9. `tests/setup.ts` gains the `typeof document !== 'undefined'` guard (§7.2), then
+      `tests/resume-ingest.test.ts`, `tests/resume-drift.test.ts` (including the `Buffer.equals`
+      byte-identity test, §7.2.1), `tests/resume-acceptance.test.tsx`, and the new assertions in
+      `tests/test-gate.test.ts`.
    10. The container CV check in `ci.yml` (§7.4) and the README updates required by §7.8.
